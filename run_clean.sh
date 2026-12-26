@@ -7,6 +7,11 @@ fi
 ZIP_PATH=$(readlink -f "$1")
 shift
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+
+if [ "$1" = "--dry-run" ] || [ "$1" = "--export-csv" ]; then
+  python3 "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" "$@"
+  exit $?
+fi
 TMP_VENV="/data/data/com.termux/files/usr/tmp/spot2yt_env_$$"
 [ -d "/tmp" ] && TMP_VENV="/tmp/spot2yt_env_$$"
 
@@ -16,7 +21,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "Creando entorno temporal limpio en $TMP_VENV..."
-0ython3 -m venv "$TMP_VENV" || exit 1
+python3 -m venv "$TMP_VENV" || exit 1
 "$TMP_VENV/bin/pip" install -q -r "$SCRIPT_DIR/requirements.txt" || exit 1
 
 mkdir -p "$TMP_VENV/work"
