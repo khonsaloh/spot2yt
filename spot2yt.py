@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+import argparse, json, os, re, sys, time, zipfile
+from ytmusicapi import YTMusic
+
+def normalize(text):
+    return re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
+
+def load_json(path, default):
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return default
+
+def save_json(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+def best_match(yt, track, artist, cache):
+    query = (track + " " + artist).strip()
+    if query in cache:
+        return cache[query]
+    results = yt.search(query, filter="songs", limit=3) or yt.search(query, filter="videos", limit=3)
+    if not results:
+        cache[query] = ""
+        return ""
+    t_norm = normalize(track)
+    a_norm = normalize(artist)
+    avoid = ("remix", "live", "karaoke", "cover", "instrumental", "slowed", "sped up")
+    want_special = any(w in t_norm for w in avoid)
+    best_vid = results[0].get("videoId", "")
+    best_score = -999
+    for r in results:
+        vid = r.get("videoId")
+        if not vid:
+            continue
+        r_title = normalize(r.get("title", ""))
+        r_artists = " ".join(normalize(a.get("name", "")) for a in r.get("artists", []))
+        score = 0
+        if t_norm and t_norm in r_title:
+            score += 5
+        if a_norm and a_norm in r_artists:
+            score += 5
+        if not want_special and any(w in r_title for w in avoid):
+            score -= 4
+        if score > best_score:
+            best_score = score
+            best_vid = vid
+    cache[query] = best_vid
+    time.sleep(0.15)
+    return best_vid
+
+def parse_spotify_zip(zip_path):
+    playlists = {}
+    artists = []
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        names = zf.namelist()
+        for name in sorted(n for n in names if "Playlist" in n and n.endswith(".json")):
+            data = json.loads(zf.read(name).decode("utf-8"))
+            for pl in data.get("playlists", []):
+                title = pl.get("name", "Spotify Playlist").strip()
+                items = []
+                for it in pl.get("items", []):
+                    tr = it.get("track")
+                    if tr and tr.get("trackName"):
+                        items.append((tr["trackName"], tr.get("artistName", "")))
+                if items:
+                    playlists[title] = items
+        for name in [n for n in names if n.endswith("YourLibrary.json")]:
+            lib = json.loads(zf.read(name).decode("utf-8"))
+            liked = [(t.get("track", ""), t.get("artist", "")) for t in lib.get("tracks", []) if t.get("track")]
+            if liked:
+                playlists["Spotify - Tus Me Gusta"] = liked
+            artists = [a.get("name", "").strip() for a in lib.get("artists", []) if a.get("name")]
+    return playlists, artists
+
+def sync_playlist(yt, title, tracks, existing, cache, cache_file, missing_log, dry_run=False):
+    if not tracks:
+        return
+    if dry_run:
+        print(f"  [SIMULACION] {title}: {len(tracks)} canciones")
+        return
+    if title in existing:
+        pl_id = existing[title]
+        pl_data = yt.get_playlist(pl_id, limit=5000)
+        already_ids = {t["videoId"] for t in pl_data.get("tracks", []) if t.get("videoId")}
+        print(f"\n[Reanudando] {title} ({len(already_ids)} ya presentes / {len(tracks)} total)")
+    else:
+        pl_id = yt.create_playlist(title, "Importada con spot2yt desde ZIP de Spotify")
+        existing[title] = pl_id
+        already_ids = set()
+        print(f"\n[Nueva playlist] {title} ({len(tracks)} canciones)")
+    batch = []
+    for idx, (track_name, artist_name) in enumerate(tracks, 1):
+        try:
+            vid = best_match(yt, track_name, artist_name, cache)
+        except Exception as e:
+            print(f"  Aviso buscando {track_name}: {e}")
+            continue
+        if not vid:
+            missing_log.append(f"[{title}] {artist_name} - {track_name}")
+            continue
+        if vid not in already_ids:
+            batch.append(vid)
+            already_ids.add(vid)
+        if len(batch) >= 50:
+            yt.add_playlist_items(pl_id, batch, duplicates=False)
+            save_json(cache_file, cache)
+            print(f"  + Subidas {len(batch)} canciones ({idx}/{len(tracks)})")
+            batch.clear()
+    if batch:
+        yt.add_playlist_items(pl_id, batch, duplicates=False)
+        save_json(cache_file, cache)
+        print(f"  + Subidas ultimas {len(batch)} canciones en {title}")
+
+def main():
+    parser = argparse.ArgumentParser(description="Migra playlists desde ZIP de Spotify a YouTube Music.")
+    parser.add_argument("zip_file", help="Ruta al archivo .zip de Spotify")
+    parser.add_argument("--auth", default="oauth.json")
+    parser.add_argument("--cache", default="cache_busquedas.json")
+    parser.add_argument("--missing", default="no_encontradas.txt")
+    parser.add_argument("--only", help="Filtrar playlists por nombre")
+    parser.add_argument("--dry-run", action="store_true", help="Simular sin modificar YTMusic")
+    args = parser.parse_args()
+    if not os.path.exists(args.zip_file):
+        print(f"Error: No se encontro {args.zip_file}")
+        sys.exit(1)
+    playlists, artists = parse_spotify_zip(args.zip_file)
+    if args.only:
+        playlists = {k: v for k, v in playlists.items() if args.only.lower() in k.lower()}
+    total_tracks = sum(len(v) for v in playlists.values())
+    print(f"Detectadas {len(playlists)} playlists ({total_tracks} canciones) y {len(artists)} artistas seguidos.")
+    if args.dry_run:
+        for title, tracks in playlists.items():
+            sync_playlist(None, title, tracks, {}, {}, args.cache, [], dry_run=True)
+        return
+    if not os.path.exists(args.auth):
+        print(f"Error: No existe {args.auth}. Ejecuta primero: ytmusicapi oauth")
+        sys.exit(1)
+    yt = YTMusic(args.auth)
+    cache = load_json(args.cache, {})
+    existing = {p["title"]: p["playlistId"] for p in yt.get_library_playlists(limit=500)}
+    missing_log = []
+    for title, tracks in playlists.items():
+        sync_playlist(yt, title, tracks, existing, cache, args.cache, missing_log)
+    if missing_log:
+        with open(args.missing, "w", encoding="utf-8") as f:
+            f.write("\n".join(missing_log) + "\n")
+        print(f"\nAviso: {len(missing_log)} no encontradas guardadas en {args.missing}")
+    print("\nMigracion completada!")
+
+if __name__ == "__main__":
+    main()
