@@ -9,3 +9,4 @@ __pycache__/
 .venv/
 venv/
 spot2yt.log
+browser.json

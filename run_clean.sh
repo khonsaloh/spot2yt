@@ -9,7 +9,7 @@ shift
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 
 if [ "$1" = "--dry-run" ] || [ "$1" = "--export-csv" ] || [ "$1" = "--export-dir" ]; then
-  python3 "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" "$@"
+  python3 "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" $AUTH_ARG "$@"
   exit $?
 fi
 BASE_TMP="${TMPDIR:-/tmp}"
@@ -28,12 +28,20 @@ python3 -m venv "$TMP_VENV" || exit 1
 mkdir -p "$TMP_VENV/work"
 cd "$TMP_VENV/work" || exit 1
 
-if [ -f "$SCRIPT_DIR/oauth.json" ]; then
+AUTH_ARG=""
+if [ -f "$SCRIPT_DIR/browser.json" ]; then
+  cp "$SCRIPT_DIR/browser.json" "$TMP_VENV/work/browser.json"
+  AUTH_ARG="--auth browser.json"
+elif [ -f "$SCRIPT_DIR/oauth.json" ]; then
   cp "$SCRIPT_DIR/oauth.json" "$TMP_VENV/work/oauth.json"
+  AUTH_ARG="--auth oauth.json"
 elif [ "$1" != "--dry-run" ]; then
-  echo "Iniciando autenticación única con YouTube Music..."
-  "$TMP_VENV/bin/ytmusicapi" oauth || exit 1
-  [ -f "$TMP_VENV/work/oauth.json" ] && cp "$TMP_VENV/work/oauth.json" "$SCRIPT_DIR/oauth.json"
+  echo "Iniciando autenticacion con cabeceras de navegador (ytmusicapi browser)..."
+  "$TMP_VENV/bin/ytmusicapi" browser || exit 1
+  if [ -f "$TMP_VENV/work/browser.json" ]; then
+    cp "$TMP_VENV/work/browser.json" "$SCRIPT_DIR/browser.json"
+    AUTH_ARG="--auth browser.json"
+  fi
 fi
 
 "$TMP_VENV/bin/python3" "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" "$@"
