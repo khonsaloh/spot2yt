@@ -8,7 +8,7 @@ ZIP_PATH=$(readlink -f "$1")
 shift
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 
-if [ "$1" = "--dry-run" ] || [ "$1" = "--export-csv" ]; then
+if [ "$1" = "--dry-run" ] || [ "$1" = "--export-csv" ] || [ "$1" = "--export-dir" ]; then
   python3 "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" "$@"
   exit $?
 fi

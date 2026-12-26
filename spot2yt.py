@@ -151,6 +151,18 @@ def export_to_csv(playlists, out_file="spotify_export.csv"):
                 w.writerow([title, track, artist, ""])
     print(f"OK: Exportadas todas las listas a {out_file}")
 
+def export_to_dir(playlists, out_dir="playlists_csv"):
+    os.makedirs(out_dir, exist_ok=True)
+    for title, tracks in playlists.items():
+        safe = re.sub(r"[^a-zA-Z0-9 _-]", "_", title).strip() or "playlist"
+        path = os.path.join(out_dir, f"{safe}.csv")
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["track", "artist", "video_id"])
+            for track, artist in tracks:
+                w.writerow([track, artist, ""])
+    print(f"OK: Exportados {len(playlists)} archivos CSV individuales en '{out_dir}/'")
+
 def import_from_csv(csv_file):
     playlists = {}
     manual_ids = {}
@@ -170,7 +182,8 @@ def import_from_csv(csv_file):
 def main():
     parser = argparse.ArgumentParser(description="Migra playlists desde ZIP de Spotify a YouTube Music.")
     parser.add_argument("zip_file", nargs="?", help="Ruta al archivo .zip de Spotify")
-    parser.add_argument("--export-csv", metavar="ARCHIVO.csv", help="Exporta el ZIP a un CSV editable sin subir nada")
+    parser.add_argument("--export-csv", metavar="ARCHIVO.csv", help="Exporta el ZIP a un unico CSV editable")
+    parser.add_argument("--export-dir", metavar="CARPETA", help="Exporta un archivo CSV individual por cada playlist")
     parser.add_argument("--import-csv", metavar="ARCHIVO.csv", help="Migra directamente desde un CSV editado")
     parser.add_argument("--auth", default="oauth.json")
     parser.add_argument("--cache", default="cache_busquedas.json")
@@ -196,6 +209,9 @@ def main():
 
     if args.export_csv:
         export_to_csv(playlists, args.export_csv)
+        return
+    if args.export_dir:
+        export_to_dir(playlists, args.export_dir)
         return
     if args.only:
         playlists = {k: v for k, v in playlists.items() if args.only.lower() in k.lower()}
