@@ -1,6 +1,25 @@
 #!/usr/bin/env python3
-import argparse, json, os, re, sys, time, zipfile
+import argparse, json, logging, os, re, sys, time, zipfile
 from ytmusicapi import YTMusic
+
+def setup_logger(log_path):
+    logging.basicConfig(
+        filename=log_path,
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+
+def print_progress(idx, total, label=""):
+    width = 24
+    pct = (idx / total) if total else 1.0
+    filled = int(width * pct)
+    bar = "#" * filled + "-" * (width - filled)
+    short_label = (label[:28] + "...") if len(label) > 31 else label
+    sys.stdout.write(f"\r  [{bar}] {pct*100:5.1f}% ({idx}/{total}) {short_label:<32}")
+    sys.stdout.flush()
+    if idx >= total:
+        sys.stdout.write("\n")
 
 def normalize(text):
     return re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
@@ -74,30 +93,37 @@ def parse_spotify_zip(zip_path):
     return playlists, artists
 
 def sync_playlist(yt, title, tracks, existing, cache, cache_file, missing_log, dry_run=False):
-    if not tracks:
+    total = len(tracks)
+    if not total:
         return
     if dry_run:
-        print(f"  [SIMULACION] {title}: {len(tracks)} canciones")
+        print(f"  [SIMULACION] {title}: {total} canciones")
         return
     if title in existing:
         pl_id = existing[title]
         pl_data = yt.get_playlist(pl_id, limit=5000)
         already_ids = {t["videoId"] for t in pl_data.get("tracks", []) if t.get("videoId")}
-        print(f"\n[Reanudando] {title} ({len(already_ids)} ya presentes / {len(tracks)} total)")
+        msg = f"[Reanudando] {title} ({len(already_ids)} ya presentes / {total} total)"
     else:
         pl_id = yt.create_playlist(title, "Importada con spot2yt desde ZIP de Spotify")
         existing[title] = pl_id
         already_ids = set()
-        print(f"\n[Nueva playlist] {title} ({len(tracks)} canciones)")
+        msg = f"[Nueva playlist] {title} ({total} canciones)"
+    print(f"\n{msg}")
+    logging.info(msg)
+
     batch = []
+    added_count = 0
     for idx, (track_name, artist_name) in enumerate(tracks, 1):
+        print_progress(idx, total, f"{artist_name} - {track_name}")
         try:
             vid = best_match(yt, track_name, artist_name, cache)
         except Exception as e:
-            print(f"  Aviso buscando {track_name}: {e}")
+            logging.warning(f"Error buscando {artist_name} - {track_name}: {e}")
             continue
         if not vid:
             missing_log.append(f"[{title}] {artist_name} - {track_name}")
+            logging.info(f"No encontrada: [{title}] {artist_name} - {track_name}")
             continue
         if vid not in already_ids:
             batch.append(vid)
@@ -105,12 +131,17 @@ def sync_playlist(yt, title, tracks, existing, cache, cache_file, missing_log, d
         if len(batch) >= 50:
             yt.add_playlist_items(pl_id, batch, duplicates=False)
             save_json(cache_file, cache)
-            print(f"  + Subidas {len(batch)} canciones ({idx}/{len(tracks)})")
+            added_count += len(batch)
+            logging.info(f"Subidas {len(batch)} canciones a {title} ({idx}/{total})")
             batch.clear()
+
     if batch:
         yt.add_playlist_items(pl_id, batch, duplicates=False)
         save_json(cache_file, cache)
-        print(f"  + Subidas ultimas {len(batch)} canciones en {title}")
+        added_count += len(batch)
+        logging.info(f"Subidas ultimas {len(batch)} canciones a {title}")
+
+    print(f"  OK: {added_count} canciones nuevas añadidas a '{title}'.")
 
 def main():
     parser = argparse.ArgumentParser(description="Migra playlists desde ZIP de Spotify a YouTube Music.")
@@ -118,35 +149,49 @@ def main():
     parser.add_argument("--auth", default="oauth.json")
     parser.add_argument("--cache", default="cache_busquedas.json")
     parser.add_argument("--missing", default="no_encontradas.txt")
+    parser.add_argument("--log", default="spot2yt.log")
     parser.add_argument("--only", help="Filtrar playlists por nombre")
     parser.add_argument("--dry-run", action="store_true", help="Simular sin modificar YTMusic")
     args = parser.parse_args()
+
     if not os.path.exists(args.zip_file):
         print(f"Error: No se encontro {args.zip_file}")
         sys.exit(1)
+
+    setup_logger(args.log)
     playlists, artists = parse_spotify_zip(args.zip_file)
     if args.only:
         playlists = {k: v for k, v in playlists.items() if args.only.lower() in k.lower()}
+
     total_tracks = sum(len(v) for v in playlists.values())
-    print(f"Detectadas {len(playlists)} playlists ({total_tracks} canciones) y {len(artists)} artistas seguidos.")
+    summary = f"Detectadas {len(playlists)} playlists ({total_tracks} canciones) y {len(artists)} artistas seguidos."
+    print(summary)
+    logging.info(summary)
+
     if args.dry_run:
         for title, tracks in playlists.items():
             sync_playlist(None, title, tracks, {}, {}, args.cache, [], dry_run=True)
         return
+
     if not os.path.exists(args.auth):
         print(f"Error: No existe {args.auth}. Ejecuta primero: ytmusicapi oauth")
         sys.exit(1)
+
     yt = YTMusic(args.auth)
     cache = load_json(args.cache, {})
     existing = {p["title"]: p["playlistId"] for p in yt.get_library_playlists(limit=500)}
     missing_log = []
+
     for title, tracks in playlists.items():
         sync_playlist(yt, title, tracks, existing, cache, args.cache, missing_log)
+
     if missing_log:
         with open(args.missing, "w", encoding="utf-8") as f:
             f.write("\n".join(missing_log) + "\n")
         print(f"\nAviso: {len(missing_log)} no encontradas guardadas en {args.missing}")
-    print("\nMigracion completada!")
+
+    logging.info("Migracion completada.")
+    print(f"\nMigracion completada! Revisa el registro detallado en {args.log}")
 
 if __name__ == "__main__":
     main()
