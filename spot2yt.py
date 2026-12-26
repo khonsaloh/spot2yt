@@ -179,6 +179,32 @@ def import_from_csv(csv_file):
                 manual_ids[(tr + " " + ar).strip()] = vid
     return playlists, manual_ids
 
+def interactive_select(playlists):
+    keys = list(playlists.keys())
+    print("\n=== PLAYLISTS DISPONIBLES ===")
+    for i, k in enumerate(keys, 1):
+        print(f"  {i:2d}. {k} ({len(playlists[k])} canciones)")
+    raw = input("\nElige numeros a migrar (ej. 1,3,5-8 o 'all'): ").strip().lower()
+    if not raw or raw == "all":
+        return playlists
+    chosen = {}
+    for part in raw.split(","):
+        part = part.strip()
+        if "-" in part:
+            try:
+                a, b = map(int, part.split("-", 1))
+                for idx in range(max(1, a), min(len(keys), b) + 1):
+                    k = keys[idx - 1]
+                    chosen[k] = playlists[k]
+            except ValueError:
+                pass
+        elif part.isdigit():
+            idx = int(part)
+            if 1 <= idx <= len(keys):
+                k = keys[idx - 1]
+                chosen[k] = playlists[k]
+    return chosen
+
 def main():
     parser = argparse.ArgumentParser(description="Migra playlists desde ZIP de Spotify a YouTube Music.")
     parser.add_argument("zip_file", nargs="?", help="Ruta al archivo .zip de Spotify")
@@ -190,6 +216,7 @@ def main():
     parser.add_argument("--missing", default="no_encontradas.txt")
     parser.add_argument("--log", default="spot2yt.log")
     parser.add_argument("--only", help="Filtrar playlists por nombre")
+    parser.add_argument("--select", action="store_true", help="Elegir interactivamente que playlists migrar")
     parser.add_argument("--dry-run", action="store_true", help="Simular sin modificar YTMusic")
     args = parser.parse_args()
 
@@ -215,6 +242,11 @@ def main():
         return
     if args.only:
         playlists = {k: v for k, v in playlists.items() if args.only.lower() in k.lower()}
+    if args.select:
+        playlists = interactive_select(playlists)
+        if not playlists:
+            print("No seleccionaste ninguna playlist. Saliendo.")
+            return
 
     total_tracks = sum(len(v) for v in playlists.values())
     summary = f"Detectadas {len(playlists)} playlists ({total_tracks} canciones) y {len(artists)} artistas seguidos."

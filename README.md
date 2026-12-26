@@ -51,6 +51,7 @@ python3 spot2yt.py --import-csv mis_listas.csv
 | `zip_file` | Ruta al archivo `.zip` exportado desde Spotify |
 | `--dry-run` | Muestra las playlists y canciones detectadas sin conectar con YouTube Music |
 | `--only TEXTO` | Filtra y migra solo las playlists cuyo titulo contenga `TEXTO` |
+| `--select` | Muestra un menu numerado para elegir que playlists migrar |
 | `--export-csv ARCHIVO` | Exporta todas las listas del ZIP a un archivo CSV editable |
 | `--import-csv ARCHIVO` | Migra las playlists desde un CSV previamente exportado o editado |
 | `--auth ARCHIVO` | Ruta al archivo de credenciales OAuth (por defecto: `oauth.json`) |
