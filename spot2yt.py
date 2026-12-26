@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import argparse, csv, json, logging, os, re, sys, time, zipfile
-from ytmusicapi import YTMusic
 
 def setup_logger(log_path):
     logging.basicConfig(
@@ -215,6 +214,7 @@ def main():
         print(f"Error: No existe {args.auth}. Ejecuta primero: ytmusicapi oauth")
         sys.exit(1)
 
+    from ytmusicapi import YTMusic
     yt = YTMusic(args.auth)
     cache = load_json(args.cache, {})
     cache.update(manual_cache)
