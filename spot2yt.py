@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, json, logging, os, re, sys, time, zipfile
+import argparse, csv, json, logging, os, re, sys, time, zipfile
 from ytmusicapi import YTMusic
 
 def setup_logger(log_path):
@@ -143,9 +143,36 @@ def sync_playlist(yt, title, tracks, existing, cache, cache_file, missing_log, d
 
     print(f"  OK: {added_count} canciones nuevas añadidas a '{title}'.")
 
+def export_to_csv(playlists, out_file="spotify_export.csv"):
+    with open(out_file, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["playlist", "track", "artist", "video_id"])
+        for title, tracks in playlists.items():
+            for track, artist in tracks:
+                w.writerow([title, track, artist, ""])
+    print(f"OK: Exportadas todas las listas a {out_file}")
+
+def import_from_csv(csv_file):
+    playlists = {}
+    manual_ids = {}
+    with open(csv_file, "r", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            pl = row.get("playlist", "").strip()
+            tr = row.get("track", "").strip()
+            ar = row.get("artist", "").strip()
+            vid = row.get("video_id", "").strip()
+            if not pl or not tr:
+                continue
+            playlists.setdefault(pl, []).append((tr, ar))
+            if vid:
+                manual_ids[(tr + " " + ar).strip()] = vid
+    return playlists, manual_ids
+
 def main():
     parser = argparse.ArgumentParser(description="Migra playlists desde ZIP de Spotify a YouTube Music.")
-    parser.add_argument("zip_file", help="Ruta al archivo .zip de Spotify")
+    parser.add_argument("zip_file", nargs="?", help="Ruta al archivo .zip de Spotify")
+    parser.add_argument("--export-csv", metavar="ARCHIVO.csv", help="Exporta el ZIP a un CSV editable sin subir nada")
+    parser.add_argument("--import-csv", metavar="ARCHIVO.csv", help="Migra directamente desde un CSV editado")
     parser.add_argument("--auth", default="oauth.json")
     parser.add_argument("--cache", default="cache_busquedas.json")
     parser.add_argument("--missing", default="no_encontradas.txt")
@@ -154,12 +181,23 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Simular sin modificar YTMusic")
     args = parser.parse_args()
 
-    if not os.path.exists(args.zip_file):
-        print(f"Error: No se encontro {args.zip_file}")
-        sys.exit(1)
-
     setup_logger(args.log)
-    playlists, artists = parse_spotify_zip(args.zip_file)
+    manual_cache = {}
+    if args.import_csv:
+        if not os.path.exists(args.import_csv):
+            print(f"Error: No se encontro {args.import_csv}")
+            sys.exit(1)
+        playlists, manual_cache = import_from_csv(args.import_csv)
+        artists = []
+    else:
+        if not args.zip_file or not os.path.exists(args.zip_file):
+            print("Error: Indica un archivo .zip de Spotify valido (o usa --import-csv).")
+            sys.exit(1)
+        playlists, artists = parse_spotify_zip(args.zip_file)
+
+    if args.export_csv:
+        export_to_csv(playlists, args.export_csv)
+        return
     if args.only:
         playlists = {k: v for k, v in playlists.items() if args.only.lower() in k.lower()}
 
@@ -179,6 +217,7 @@ def main():
 
     yt = YTMusic(args.auth)
     cache = load_json(args.cache, {})
+    cache.update(manual_cache)
     existing = {p["title"]: p["playlistId"] for p in yt.get_library_playlists(limit=500)}
     missing_log = []
 
