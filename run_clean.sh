@@ -12,8 +12,9 @@ if [ "$1" = "--dry-run" ] || [ "$1" = "--export-csv" ] || [ "$1" = "--export-dir
   python3 "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" "$@"
   exit $?
 fi
-TMP_VENV="/data/data/com.termux/files/usr/tmp/spot2yt_env_$$"
-[ -d "/tmp" ] && TMP_VENV="/tmp/spot2yt_env_$$"
+BASE_TMP="${TMPDIR:-/tmp}"
+[ -w "$BASE_TMP" ] || BASE_TMP="$HOME/.cache"
+TMP_VENV="$BASE_TMP/spot2yt_env_$$"
 
 cleanup() {
   rm -rf "$TMP_VENV"
