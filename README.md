@@ -57,6 +57,3 @@ python3 spot2yt.py --import-csv mis_listas.csv
 | `--cache ARCHIVO` | Archivo de cache de busquedas (por defecto: `cache_busquedas.json`) |
 | `--missing ARCHIVO` | Archivo de canciones no encontradas (por defecto: `no_encontradas.txt`) |
 | `--log ARCHIVO` | Archivo de registro de ejecucion (por defecto: `spot2yt.log`) |
-
-## Privacidad y seguridad
-El archivo `.gitignore` bloquea automaticamente credenciales (`oauth.json`), archivos `.zip` personales, caches locales y registros para evitar subir datos privados al repositorio.
