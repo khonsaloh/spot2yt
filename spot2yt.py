@@ -20,6 +20,91 @@ def print_progress(idx, total, label=""):
     if idx >= total:
         sys.stdout.write("\n")
 
+import urllib.request, urllib.parse, urllib.error
+
+class OfficialYouTubeOAuth:
+    def __init__(self, auth_path, creds_path):
+        self.auth_path = auth_path
+        self.auth = load_json(auth_path, {})
+        self.creds = load_json(creds_path, {})
+        self._refresh_if_needed()
+
+    def _refresh_if_needed(self):
+        if time.time() > self.auth.get("expires_at", 0) - 60:
+            data = urllib.parse.urlencode({
+                "client_id": self.creds["client_id"],
+                "client_secret": self.creds["client_secret"],
+                "refresh_token": self.auth["refresh_token"],
+                "grant_type": "refresh_token",
+            }).encode()
+            req = urllib.request.Request("https://googleapis.com", data=data)
+            res = json.loads(urllib.request.urlopen(req).read().decode())
+            self.auth["access_token"] = res["access_token"]
+            self.auth["expires_at"] = int(time.time()) + res.get("expires_in", 3600)
+            save_json(self.auth_path, self.auth)
+
+    def _req(self, url, body=None):
+        self._refresh_if_needed()
+        headers = {"Authorization": f"Bearer {self.auth['access_token']}", "Content-Type": "application/json"}
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(url, data=data, headers=headers)
+        try:
+            return json.loads(urllib.request.urlopen(req).read().decode())
+        except urllib.error.HTTPError as e:
+            err_body = e.read().decode(errors="ignore")
+            raise RuntimeError(f"YouTube API HTTP {e.code}: {err_body[:180]}")
+
+    def get_library_playlists(self, limit=50):
+        res = self._req("https://googleapis.com")
+        return [{"title": it["snippet"]["title"], "playlistId": it["id"]} for it in res.get("items", [])]
+
+    def get_playlist(self, pl_id, limit=500):
+        tracks = []
+        page = ""
+        while True:
+            url = f"https://googleapis.com{pl_id}&maxResults=50"
+            if page:
+                url += f"&pageToken={page}"
+            res = self._req(url)
+            for it in res.get("items", []):
+                vid = it["snippet"].get("resourceId", {}).get("videoId")
+                if vid:
+                    tracks.append({"videoId": vid})
+            page = res.get("nextPageToken", "")
+            if not page or len(tracks) >= limit:
+                break
+        return {"tracks": tracks}
+
+    def create_playlist(self, title, description=""):
+        res = self._req("https://googleapis.com", {
+            "snippet": {"title": title, "description": description},
+            "status": {"privacyStatus": "private"}
+        })
+        return res["id"]
+
+    def search(self, query, filter="songs", limit=3):
+        q = urllib.parse.quote(query)
+        res = self._req(f"https://googleapis.com{limit}&q={q}")
+        out = []
+        for it in res.get("items", []):
+            vid = it.get("id", {}).get("videoId")
+            if vid:
+                out.append({
+                    "videoId": vid,
+                    "title": it["snippet"]["title"],
+                    "artists": [{"name": it["snippet"]["channelTitle"]}]
+                })
+        return out
+
+    def add_playlist_items(self, pl_id, video_ids, duplicates=False):
+        for vid in video_ids:
+            self._req("https://googleapis.com", {
+                "snippet": {
+                    "playlistId": pl_id,
+                    "resourceId": {"kind": "youtube#video", "videoId": vid}
+                }
+            })
+
 def normalize(text):
     return re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
 
@@ -274,7 +359,7 @@ def main():
             cid = input("Pega tu Google Client ID (se guardara en oauth_creds.json): ").strip()
             csec = input("Pega tu Google Client Secret: ").strip()
             save_json(creds_path, {"client_id": cid, "client_secret": csec})
-        yt = YTMusic(args.auth, oauth_credentials=OAuthCredentials(client_id=cid, client_secret=csec))
+        yt = OfficialYouTubeOAuth(args.auth, creds_path)
     else:
         yt = YTMusic(args.auth)
 
