@@ -23,6 +23,8 @@ def print_progress(idx, total, label=""):
 import urllib.request, urllib.parse, urllib.error
 
 class OfficialYouTubeOAuth:
+    BASE = "https://googleapis.com"
+
     def __init__(self, auth_path, creds_path):
         self.auth_path = auth_path
         self.auth = load_json(auth_path, {})
@@ -52,17 +54,17 @@ class OfficialYouTubeOAuth:
             return json.loads(urllib.request.urlopen(req).read().decode())
         except urllib.error.HTTPError as e:
             err_body = e.read().decode(errors="ignore")
-            raise RuntimeError(f"YouTube API HTTP {e.code}: {err_body[:180]}")
+            raise RuntimeError(f"YouTube API HTTP {e.code}: {err_body[:220]}")
 
     def get_library_playlists(self, limit=50):
-        res = self._req("https://googleapis.com")
+        res = self._req(f"{self.BASE}/playlists?part=snippet&mine=true&maxResults={min(50, limit or 50)}")
         return [{"title": it["snippet"]["title"], "playlistId": it["id"]} for it in res.get("items", [])]
 
     def get_playlist(self, pl_id, limit=500):
         tracks = []
         page = ""
         while True:
-            url = f"https://googleapis.com{pl_id}&maxResults=50"
+            url = f"{self.BASE}/playlistItems?part=snippet&playlistId={pl_id}&maxResults=50"
             if page:
                 url += f"&pageToken={page}"
             res = self._req(url)
@@ -76,7 +78,7 @@ class OfficialYouTubeOAuth:
         return {"tracks": tracks}
 
     def create_playlist(self, title, description=""):
-        res = self._req("https://googleapis.com", {
+        res = self._req(f"{self.BASE}/playlists?part=snippet,status", {
             "snippet": {"title": title, "description": description},
             "status": {"privacyStatus": "private"}
         })
@@ -84,7 +86,7 @@ class OfficialYouTubeOAuth:
 
     def search(self, query, filter="songs", limit=3):
         q = urllib.parse.quote(query)
-        res = self._req(f"https://googleapis.com{limit}&q={q}")
+        res = self._req(f"{self.BASE}/search?part=snippet&type=video&videoCategoryId=10&maxResults={limit}&q={q}")
         out = []
         for it in res.get("items", []):
             vid = it.get("id", {}).get("videoId")
@@ -98,7 +100,7 @@ class OfficialYouTubeOAuth:
 
     def add_playlist_items(self, pl_id, video_ids, duplicates=False):
         for vid in video_ids:
-            self._req("https://googleapis.com", {
+            self._req(f"{self.BASE}/playlistItems?part=snippet", {
                 "snippet": {
                     "playlistId": pl_id,
                     "resourceId": {"kind": "youtube#video", "videoId": vid}
