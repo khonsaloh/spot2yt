@@ -100,12 +100,14 @@ class OfficialYouTubeOAuth:
 
     def add_playlist_items(self, pl_id, video_ids, duplicates=False):
         for vid in video_ids:
-            self._req(f"{self.BASE}/playlistItems?part=snippet", {
-                "snippet": {
-                    "playlistId": pl_id,
-                    "resourceId": {"kind": "youtube#video", "videoId": vid}
-                }
-            })
+            for attempt in range(4):
+                try:
+                    self._req(f"{self.BASE}/playlistItems?part=snippet", {"snippet": {"playlistId": pl_id, "resourceId": {"kind": "youtube#video", "videoId": vid}}})
+                    time.sleep(0.25)
+                    break
+                except Exception as e:
+                    if attempt == 3: raise
+                    time.sleep(1.5 * (attempt + 1))
 
 def normalize(text):
     return re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
