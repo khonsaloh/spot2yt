@@ -279,7 +279,7 @@ def main():
 
     cache = load_json(args.cache, {})
     cache.update(manual_cache)
-    existing = {p["title"]: p["playlistId"] for p in yt.get_library_playlists(limit=500)}
+    existing = {p["title"]: p["playlistId"] for p in yt.get_library_playlists(limit=None)}
     missing_log = []
 
     for title, tracks in playlists.items():
