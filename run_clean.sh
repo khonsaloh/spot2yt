@@ -35,6 +35,7 @@ cd "$TMP_VENV/work" || exit 1
 AUTH_ARG=""
 if [ -s "$SCRIPT_DIR/oauth.json" ]; then
   cp "$SCRIPT_DIR/oauth.json" "$TMP_VENV/work/oauth.json"
+  [ -s "$SCRIPT_DIR/oauth_creds.json" ] && cp "$SCRIPT_DIR/oauth_creds.json" "$TMP_VENV/work/oauth_creds.json"
   AUTH_ARG="--auth oauth.json"
 elif [ -s "$SCRIPT_DIR/browser.json" ]; then
   cp "$SCRIPT_DIR/browser.json" "$TMP_VENV/work/browser.json"
@@ -63,6 +64,7 @@ fi
 
 "$TMP_VENV/bin/python3" "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" $AUTH_ARG "$@"
 
+[ -s "$TMP_VENV/work/oauth_creds.json" ] && cp "$TMP_VENV/work/oauth_creds.json" "$SCRIPT_DIR/oauth_creds.json"
 [ -f "$TMP_VENV/work/cache_busquedas.json" ] && cp "$TMP_VENV/work/cache_busquedas.json" "$SCRIPT_DIR/cache_busquedas.json"
 [ -f "$TMP_VENV/work/no_encontradas.txt" ] && cp "$TMP_VENV/work/no_encontradas.txt" "$SCRIPT_DIR/no_encontradas.txt"
 [ -f "$TMP_VENV/work/spot2yt.log" ] && cp "$TMP_VENV/work/spot2yt.log" "$SCRIPT_DIR/spot2yt.log"

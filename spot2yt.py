@@ -264,13 +264,16 @@ def main():
 
     from ytmusicapi import YTMusic, OAuthCredentials
     auth_data = load_json(args.auth, {})
-    cid = auth_data.get("client_id") or auth_data.get("installed", {}).get("client_id")
-    csec = auth_data.get("client_secret") or auth_data.get("installed", {}).get("client_secret")
-    if cid and csec:
+    creds_path = os.path.join(os.path.dirname(os.path.abspath(args.auth)), "oauth_creds.json")
+    creds_data = load_json(creds_path, {})
+    cid = auth_data.get("client_id") or creds_data.get("client_id")
+    csec = auth_data.get("client_secret") or creds_data.get("client_secret")
+    if "access_token" in auth_data or "refresh_token" in auth_data:
+        if not (cid and csec):
+            cid = input("Pega tu Google Client ID (se guardara en oauth_creds.json): ").strip()
+            csec = input("Pega tu Google Client Secret: ").strip()
+            save_json(creds_path, {"client_id": cid, "client_secret": csec})
         yt = YTMusic(args.auth, oauth_credentials=OAuthCredentials(client_id=cid, client_secret=csec))
-    elif "access_token" in auth_data or "refresh_token" in auth_data:
-        print("Error: oauth.json no contiene client_id/client_secret. Borra oauth.json y vuelve a ejecutar para regenerarlo.")
-        sys.exit(1)
     else:
         yt = YTMusic(args.auth)
 

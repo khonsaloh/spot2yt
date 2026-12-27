@@ -10,3 +10,4 @@ __pycache__/
 venv/
 spot2yt.log
 browser.json
+oauth_creds.json
