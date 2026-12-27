@@ -71,7 +71,6 @@ def best_match(yt, track, artist, cache):
             best_score = score
             best_vid = vid
     cache[query] = best_vid
-    time.sleep(0.15)
     return best_vid
 
 def parse_spotify_zip(zip_path):
@@ -119,7 +118,7 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
     print(f"\n{msg}")
     logging.info(msg)
 
-    workers = 1 if yt.__class__.__name__ == "OfficialYouTubeOAuth" else 4
+    workers = 12
     results_map = {}
     cache_lock = threading.Lock()
 
@@ -160,7 +159,7 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
         if vid not in already_ids:
             batch.append(vid)
             already_ids.add(vid)
-        if len(batch) >= 50:
+        if len(batch) >= 200:
             yt.add_playlist_items(pl_id, batch, duplicates=False)
             added_count += len(batch)
             logging.info(f"Subidas {len(batch)} canciones a {title} ({idx}/{total})")
@@ -243,7 +242,7 @@ def main():
     parser.add_argument("-e", "--export-csv", metavar="ARCHIVO.csv", help="Exporta el ZIP a un unico CSV editable")
     parser.add_argument("-d", "--export-dir", metavar="CARPETA", help="Exporta un archivo CSV individual por cada playlist")
     parser.add_argument("-i", "--import-csv", metavar="ARCHIVO.csv", help="Migra directamente desde un CSV editado")
-    parser.add_argument("-a", "--auth", default="oauth.json")
+    parser.add_argument("-a", "--auth", default="browser.json")
     parser.add_argument("-c", "--cache", default="cache_busquedas.json")
     parser.add_argument("-m", "--missing", default="no_encontradas.txt")
     parser.add_argument("-g", "--log", default="spot2yt.log")
@@ -291,27 +290,11 @@ def main():
         return
 
     if not os.path.exists(args.auth):
-        print(f"Error: No existe {args.auth}. Ejecuta primero: ytmusicapi oauth")
+        print(f"Error: No existe {args.auth}. Ejecuta primero: ytmusicapi browser")
         sys.exit(1)
 
     from ytmusicapi import YTMusic
-    auth_data = load_json(args.auth, {})
-    creds_path = os.path.join(os.path.dirname(os.path.abspath(args.auth)), "oauth_creds.json")
-    creds_data = load_json(creds_path, {})
-    if not creds_data:
-        cs_path = os.path.join(os.path.dirname(os.path.abspath(args.auth)), "client_secret.json")
-        creds_data = load_json(cs_path, {}).get("installed", {})
-    cid = auth_data.get("client_id") or creds_data.get("client_id")
-    csec = auth_data.get("client_secret") or creds_data.get("client_secret")
-    if "access_token" in auth_data or "refresh_token" in auth_data:
-        if not (cid and csec):
-            cid = input("Pega tu Google Client ID (se guardara en oauth_creds.json): ").strip()
-            csec = input("Pega tu Google Client Secret: ").strip()
-            save_json(creds_path, {"client_id": cid, "client_secret": csec})
-        from youtube_oauth import OfficialYouTubeOAuth
-        yt = OfficialYouTubeOAuth(args.auth, creds_path)
-    else:
-        yt = YTMusic(args.auth)
+    yt = YTMusic(args.auth)
 
     cache = load_json(args.cache, {})
     cache.update(manual_cache)

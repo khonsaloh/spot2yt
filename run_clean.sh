@@ -33,28 +33,14 @@ mkdir -p "$TMP_VENV/work"
 cd "$TMP_VENV/work" || exit 1
 
 AUTH_ARG=""
-if [ -s "$SCRIPT_DIR/oauth.json" ]; then
-  cp "$SCRIPT_DIR/oauth.json" "$TMP_VENV/work/oauth.json"
-  [ -s "$SCRIPT_DIR/oauth_creds.json" ] && cp "$SCRIPT_DIR/oauth_creds.json" "$TMP_VENV/work/oauth_creds.json"
-  AUTH_ARG="--auth oauth.json"
-elif [ -s "$SCRIPT_DIR/browser.json" ]; then
+if [ -s "$SCRIPT_DIR/browser.json" ]; then
   cp "$SCRIPT_DIR/browser.json" "$TMP_VENV/work/browser.json"
   AUTH_ARG="--auth browser.json"
 else
-  printf "Metodo de autenticacion: [1] OAuth (Client ID)  [2] Browser (cabeceras) [1/2]: "
-  read -r choice
-  if [ "$choice" = "2" ]; then
-    "$TMP_VENV/bin/ytmusicapi" browser
-    if [ -s "$TMP_VENV/work/browser.json" ]; then
-      cp "$TMP_VENV/work/browser.json" "$SCRIPT_DIR/browser.json"
-      AUTH_ARG="--auth browser.json"
-    fi
-  else
-    "$TMP_VENV/bin/ytmusicapi" oauth
-    if [ -s "$TMP_VENV/work/oauth.json" ]; then
-      cp "$TMP_VENV/work/oauth.json" "$SCRIPT_DIR/oauth.json"
-      AUTH_ARG="--auth oauth.json"
-    fi
+  "$TMP_VENV/bin/ytmusicapi" browser
+  if [ -s "$TMP_VENV/work/browser.json" ]; then
+    cp "$TMP_VENV/work/browser.json" "$SCRIPT_DIR/browser.json"
+    AUTH_ARG="--auth browser.json"
   fi
 fi
 

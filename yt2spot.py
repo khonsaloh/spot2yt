@@ -131,7 +131,7 @@ def sync_playlist(sp, title, tracks, existing, cache, cache_file, missing_log, d
                 results_map[i] = (tr, ar, res_id)
                 print_progress(done, total, f"{ar} - {tr}")
                 if done % 20 == 0:
-                    with cache_lock: save_json(args.cache, dict(cache))
+                    with cache_lock: save_json(cache_file, dict(cache))
             except Exception as e:
                 logging.warning(f"Error buscando: {e}")
     with cache_lock: save_json(args.cache, dict(cache))

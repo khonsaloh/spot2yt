@@ -1,28 +1,27 @@
 # spot2yt
 
-Suite modular, ligera y reanudable para migrar playlists entre **Spotify**, **YouTube Music** y **Deezer** sin depender de APIs restringidas ni servicios de pago.
+Suite modular, ligera, multihilo y reanudable para migrar playlists entre **Spotify**, **YouTube Music** y **Deezer** sin depender de APIs oficiales con cuotas restrictivas ni servicios de pago.
 
 ## Arquitectura modular
-- **spot2yt.py + youtube_oauth.py + run_clean.sh**: Spotify ZIP / CSV -> YouTube Music (busquedas paralelas en 4 hilos en modo Browser, respaldo OAuth oficial y entorno temporal limpio en `/tmp`).
-- **yt2spot.py + spotify_web.py**: Google Takeout ZIP -> Spotify (cero dependencias externas, usa cookie `sp_dc`).
-- **to_deezer.py + deezer_web.py**: Spotify ZIP, Google Takeout ZIP o CSV -> Deezer (cero dependencias externas, usa cookie `arl`).
+- **`spot2yt.py` + `run_clean.sh`**: Spotify ZIP / CSV -> YouTube Music (modo Browser sin limite diario, busquedas paralelas en **12 hilos**, lotes de **200 canciones** y entorno temporal efimero en `/tmp`).
+- **`yt2spot.py` + `spotify_web.py`**: Google Takeout ZIP -> Spotify (cero dependencias externas, usa cookie `sp_dc`).
+- **`to_deezer.py` + `deezer_web.py`**: Spotify ZIP, Google Takeout ZIP o CSV -> Deezer (cero dependencias externas, usa cookie `arl`).
 
 ## Caracteristicas principales
+- **Sin cuotas de Google Cloud / YouTube API**: Opera directamente mediante sesion web (`browser.json`) a maxima velocidad (3.000 canciones en ~2 minutos).
 - **Lectura directa de archivos ZIP** sin descomprimir (`Playlist*.json` / `YourLibrary.json` de Spotify y CSVs de Google Takeout).
 - **Precision en coincidencias**: limpieza de ruido (*Remastered*, *feat.*, *Radio Edit*), normalizacion Unicode (`NFKD`) y penalizacion de *covers*, *karaokes*, *remixes* y *live*.
-- **Rapido y reanudable**: busquedas concurrentes con `threading.Lock`, cache local persistente y subida en bloques sin duplicar canciones.
+- **Rapido y reanudable**: busquedas concurrentes en 12 hilos con `threading.Lock`, cache local persistente cada 20 pistas y subida en bloques de 200 canciones sin duplicados.
 - **Soporte CSV puente**: exporta todo a un CSV (`-e`), a una carpeta con un CSV por playlist (`-d`) o importa desde un CSV editado (`-i`).
 
 ## Autenticacion por servicio
-1. **YouTube Music (`spot2yt.py`)**:
-   - **Modo Browser (recomendado, sin limite diario)**: copia las cabeceras `Request Headers` de una peticion `/browse` en `youtube.com` (`F12 -> Red`) y elige `[2] Browser` al ejecutar por primera vez (genera `browser.json`).
-   - **Modo OAuth oficial (~100 busquedas nuevas/dia)**: guarda tu JSON de Google Cloud Console como `client_secret.json` y elige `[1] OAuth` (genera `oauth.json`).
+1. **YouTube Music (`spot2yt.py`)**: al ejecutar `./run_clean.sh` por primera vez, pega las cabeceras `Request Headers` de una peticion `/browse` en `youtube.com` (`F12 -> Red`) para generar `browser.json` (sin limite diario).
 2. **Spotify (`yt2spot.py`)**: copia el valor de la cookie `sp_dc` desde `spotify.com` (`F12 -> Almacenamiento/Aplicacion -> Cookies`) cuando te lo pida el script (genera `sp_dc.txt`).
 3. **Deezer (`to_deezer.py`)**: copia el valor de la cookie `arl` desde `deezer.com` cuando te lo pida el script (genera `arl.txt`).
 
 ## Uso rapido
 ```bash
-# 1. Spotify -> YouTube Music
+# 1. Spotify -> YouTube Music (12 hilos, sin limite diario)
 chmod +x run_clean.sh spot2yt.py
 ./run_clean.sh mi_spotify_data.zip -l          # Listar playlists sin subir nada
 ./run_clean.sh mi_spotify_data.zip -s          # Elegir listas por numero
@@ -39,7 +38,7 @@ python3 to_deezer.py mi_spotify_data.zip -s
 - `-l`, `--list`, `--dry-run`: inspecciona las playlists y canciones sin modificar ningun servicio
 - `-s`, `--select`: menu numerado interactivo para elegir que playlists migrar
 - `-o`, `--only TEXTO`: filtra playlists cuyo nombre contenga `TEXTO`
-- `-a`, `--auth ARCHIVO`: ruta personalizada para credenciales o cookie
+- `-a`, `--auth ARCHIVO`: ruta personalizada para `browser.json` o cookie
 - `-c`, `--cache ARCHIVO`: ruta personalizada para la cache local de busquedas
 - `-m`, `--missing ARCHIVO`: fichero donde guardar canciones no encontradas
 - `-g`, `--log ARCHIVO`: fichero de registro detallado
