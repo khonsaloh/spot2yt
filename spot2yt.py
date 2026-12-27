@@ -209,6 +209,10 @@ def sync_playlist(yt, title, tracks, existing, cache, cache_file, missing_log, d
             vid = best_match(yt, track_name, artist_name, cache)
         except Exception as e:
             logging.warning(f"Error buscando {artist_name} - {track_name}: {e}")
+            if "429" in str(e) or "Quota" in str(e):
+                save_json(cache_file, cache)
+                print("\n[AVISO] Cuota diaria de YouTube API agotada (HTTP 429). Ejecuta manana o usa modo Browser.")
+                sys.exit(2)
             continue
         if not vid:
             missing_log.append(f"[{title}] {artist_name} - {track_name}")
