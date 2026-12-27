@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, csv, json, logging, os, re, sys, time, zipfile
+import argparse, csv, json, logging, os, re, sys, time, unicodedata, zipfile
 
 def setup_logger(log_path):
     logging.basicConfig(
@@ -21,7 +21,9 @@ def print_progress(idx, total, label=""):
         sys.stdout.write("\n")
 
 def normalize(text):
-    return re.sub(r"[^a-z0-9 ]", "", text.lower()).strip()
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"[^\w\s]", "", text.lower(), flags=re.UNICODE).strip()
 
 def load_json(path, default):
     if os.path.exists(path):
@@ -91,7 +93,7 @@ def parse_spotify_zip(zip_path):
             artists = [a.get("name", "").strip() for a in lib.get("artists", []) if a.get("name")]
     return playlists, artists
 
-def sync_playlist(yt, title, tracks, existing, cache, cache_file, missing_log, dry_run=False):
+def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, missing_log, dry_run=False):
     total = len(tracks)
     if not total:
         return
@@ -106,7 +108,7 @@ def sync_playlist(yt, title, tracks, existing, cache, cache_file, missing_log, d
     else:
         pl_id = yt.create_playlist(title, "Importada con spot2yt desde ZIP de Spotify")
         existing[title] = pl_id
-        save_json("playlists_creadas.json", existing)
+        save_json(pl_map_file, existing)
         already_ids = set()
         msg = f"[Nueva playlist] {title} ({total} canciones)"
     print(f"\n{msg}")
@@ -120,10 +122,6 @@ def sync_playlist(yt, title, tracks, existing, cache, cache_file, missing_log, d
             vid = best_match(yt, track_name, artist_name, cache)
         except Exception as e:
             logging.warning(f"Error buscando {artist_name} - {track_name}: {e}")
-            if "429" in str(e) or "Quota" in str(e):
-                save_json(cache_file, cache)
-                print("\n[AVISO] Cuota diaria de YouTube API agotada (HTTP 429). Ejecuta manana o usa modo Browser.")
-                sys.exit(2)
             if "429" in str(e) or "Quota" in str(e):
                 save_json(cache_file, cache)
                 print("\n[AVISO] Cuota diaria de YouTube API agotada (HTTP 429). Ejecuta manana o usa modo Browser.")
@@ -264,14 +262,14 @@ def main():
 
     if args.dry_run:
         for title, tracks in playlists.items():
-            sync_playlist(None, title, tracks, {}, {}, args.cache, [], dry_run=True)
+            sync_playlist(None, title, tracks, {}, "", {}, args.cache, [], dry_run=True)
         return
 
     if not os.path.exists(args.auth):
         print(f"Error: No existe {args.auth}. Ejecuta primero: ytmusicapi oauth")
         sys.exit(1)
 
-    from ytmusicapi import YTMusic, OAuthCredentials
+    from ytmusicapi import YTMusic
     auth_data = load_json(args.auth, {})
     creds_path = os.path.join(os.path.dirname(os.path.abspath(args.auth)), "oauth_creds.json")
     creds_data = load_json(creds_path, {})
@@ -295,14 +293,14 @@ def main():
     pl_map_file = os.path.join(os.path.dirname(os.path.abspath(args.cache)), "playlists_creadas.json")
     existing = load_json(pl_map_file, {})
     try:
-        for pl_item in yt.get_library_playlists(limit=25):
+        for pl_item in yt.get_library_playlists(limit=500):
             existing[pl_item["title"]] = pl_item["playlistId"]
     except Exception as e:
         logging.warning(f"No se pudo listar biblioteca remota (usando registro local): {e}")
     missing_log = []
 
     for title, tracks in playlists.items():
-        sync_playlist(yt, title, tracks, existing, cache, args.cache, missing_log)
+        sync_playlist(yt, title, tracks, existing, pl_map_file, cache, args.cache, missing_log)
 
     if missing_log:
         with open(args.missing, "w", encoding="utf-8") as f:
