@@ -1,18 +1,64 @@
 #!/bin/sh
 
-if [ -z "$1" ]; then
-  echo "Uso: ./run_clean.sh <archivo_spotify.zip> [--dry-run | --select | --only NOMBRE | --export-csv ARCHIVO]"
-  exit 1
-fi
-
-ZIP_PATH=$(readlink -f "$1")
-shift
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 
-case "$1" in
-  -l|--dry-run|--list|-e|--export-csv|-d|--export-dir)
-    python3 "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" "$@"
-    exit $?
+show_help() {
+  cat << 'HELP'
+Uso: ./run_clean.sh <modo> <archivo> [opciones]
+
+Modos disponibles:
+  spot2yt <spotify.zip> [opciones]      Spotify ZIP/CSV -> YouTube Music (usa venv temporal en /tmp)
+  yt2spot <takeout.zip> [opciones]      Google Takeout ZIP -> Spotify (directo, sin dependencias)
+  deezer  <zip_o_csv>   [opciones]      Spotify/Takeout ZIP o CSV -> Deezer (directo, sin dependencias)
+
+Opciones comunes:
+  -l, --dry-run    Simular y listar playlists sin modificar ningun servicio
+  -s, --select     Menu numerado interactivo para elegir playlists
+  -o, --only TXT   Filtrar playlists por nombre
+  -h, --help       Mostrar esta ayuda (o la ayuda detallada de cada modo)
+
+Ejemplos:
+  ./run_clean.sh spot2yt mi_spotify.zip -s
+  ./run_clean.sh yt2spot takeout.zip -s
+  ./run_clean.sh deezer mi_spotify.zip -l
+HELP
+}
+
+case "${1:-}" in
+  ""|-h|--help)
+    show_help
+    exit 0
+    ;;
+  yt2spot)
+    shift
+    exec python3 "$SCRIPT_DIR/yt2spot.py" "$@"
+    ;;
+  deezer|to_deezer)
+    shift
+    exec python3 "$SCRIPT_DIR/to_deezer.py" "$@"
+    ;;
+  spot2yt)
+    shift
+    ;;
+esac
+
+if [ -z "$1" ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
+  exec python3 "$SCRIPT_DIR/spot2yt.py" -h
+fi
+
+ZIP_PATH=""
+if [ -f "$1" ]; then
+  ZIP_PATH="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+  shift
+fi
+
+case "${1:-}" in
+  -h|--help|-l|--dry-run|--list|-e|--export-csv|-d|--export-dir)
+    if [ -n "$ZIP_PATH" ]; then
+      exec python3 "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" "$@"
+    else
+      exec python3 "$SCRIPT_DIR/spot2yt.py" "$@"
+    fi
     ;;
 esac
 
@@ -49,9 +95,12 @@ fi
 [ -f "$SCRIPT_DIR/cache_busquedas.json" ] && cp "$SCRIPT_DIR/cache_busquedas.json" "$TMP_VENV/work/cache_busquedas.json"
 [ -f "$SCRIPT_DIR/playlists_creadas.json" ] && cp "$SCRIPT_DIR/playlists_creadas.json" "$TMP_VENV/work/playlists_creadas.json"
 
-"$TMP_VENV/bin/python3" "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" $AUTH_ARG "$@"
+if [ -n "$ZIP_PATH" ]; then
+  "$TMP_VENV/bin/python3" "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" $AUTH_ARG "$@"
+else
+  "$TMP_VENV/bin/python3" "$SCRIPT_DIR/spot2yt.py" $AUTH_ARG "$@"
+fi
 
-[ -s "$TMP_VENV/work/oauth_creds.json" ] && cp "$TMP_VENV/work/oauth_creds.json" "$SCRIPT_DIR/oauth_creds.json"
 [ -f "$TMP_VENV/work/cache_busquedas.json" ] && cp "$TMP_VENV/work/cache_busquedas.json" "$SCRIPT_DIR/cache_busquedas.json"
 [ -f "$TMP_VENV/work/playlists_creadas.json" ] && cp "$TMP_VENV/work/playlists_creadas.json" "$SCRIPT_DIR/playlists_creadas.json"
 [ -f "$TMP_VENV/work/no_encontradas.txt" ] && cp "$TMP_VENV/work/no_encontradas.txt" "$SCRIPT_DIR/no_encontradas.txt"
