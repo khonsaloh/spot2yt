@@ -264,11 +264,16 @@ def main():
 
     from ytmusicapi import YTMusic, OAuthCredentials
     auth_data = load_json(args.auth, {})
-    if "client_id" in auth_data and "client_secret" in auth_data:
-        creds = OAuthCredentials(client_id=auth_data["client_id"], client_secret=auth_data["client_secret"])
-        yt = YTMusic(args.auth, oauth_credentials=creds)
+    cid = auth_data.get("client_id") or auth_data.get("installed", {}).get("client_id")
+    csec = auth_data.get("client_secret") or auth_data.get("installed", {}).get("client_secret")
+    if cid and csec:
+        yt = YTMusic(args.auth, oauth_credentials=OAuthCredentials(client_id=cid, client_secret=csec))
+    elif "access_token" in auth_data or "refresh_token" in auth_data:
+        print("Error: oauth.json no contiene client_id/client_secret. Borra oauth.json y vuelve a ejecutar para regenerarlo.")
+        sys.exit(1)
     else:
         yt = YTMusic(args.auth)
+
     cache = load_json(args.cache, {})
     cache.update(manual_cache)
     existing = {p["title"]: p["playlistId"] for p in yt.get_library_playlists(limit=500)}
