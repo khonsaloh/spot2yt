@@ -11,3 +11,4 @@ venv/
 spot2yt.log
 browser.json
 oauth_creds.json
+playlists_creadas.json

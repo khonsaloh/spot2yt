@@ -61,11 +61,13 @@ fi
 [ -n "$AUTH_ARG" ] || { echo "Error: No se genero el archivo de autenticacion."; exit 1; }
 
 [ -f "$SCRIPT_DIR/cache_busquedas.json" ] && cp "$SCRIPT_DIR/cache_busquedas.json" "$TMP_VENV/work/cache_busquedas.json"
+[ -f "$SCRIPT_DIR/playlists_creadas.json" ] && cp "$SCRIPT_DIR/playlists_creadas.json" "$TMP_VENV/work/playlists_creadas.json"
 
 "$TMP_VENV/bin/python3" "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" $AUTH_ARG "$@"
 
 [ -s "$TMP_VENV/work/oauth_creds.json" ] && cp "$TMP_VENV/work/oauth_creds.json" "$SCRIPT_DIR/oauth_creds.json"
 [ -f "$TMP_VENV/work/cache_busquedas.json" ] && cp "$TMP_VENV/work/cache_busquedas.json" "$SCRIPT_DIR/cache_busquedas.json"
+[ -f "$TMP_VENV/work/playlists_creadas.json" ] && cp "$TMP_VENV/work/playlists_creadas.json" "$SCRIPT_DIR/playlists_creadas.json"
 [ -f "$TMP_VENV/work/no_encontradas.txt" ] && cp "$TMP_VENV/work/no_encontradas.txt" "$SCRIPT_DIR/no_encontradas.txt"
 [ -f "$TMP_VENV/work/spot2yt.log" ] && cp "$TMP_VENV/work/spot2yt.log" "$SCRIPT_DIR/spot2yt.log"
 

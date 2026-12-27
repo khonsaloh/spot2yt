@@ -106,6 +106,7 @@ def sync_playlist(yt, title, tracks, existing, cache, cache_file, missing_log, d
     else:
         pl_id = yt.create_playlist(title, "Importada con spot2yt desde ZIP de Spotify")
         existing[title] = pl_id
+        save_json(pl_map_file, existing)
         already_ids = set()
         msg = f"[Nueva playlist] {title} ({total} canciones)"
     print(f"\n{msg}")
@@ -279,7 +280,13 @@ def main():
 
     cache = load_json(args.cache, {})
     cache.update(manual_cache)
-    existing = {p["title"]: p["playlistId"] for p in yt.get_library_playlists(limit=None)}
+    pl_map_file = os.path.join(os.path.dirname(os.path.abspath(args.cache)), "playlists_creadas.json")
+    existing = load_json(pl_map_file, {})
+    try:
+        for pl_item in yt.get_library_playlists(limit=25):
+            existing[pl_item["title"]] = pl_item["playlistId"]
+    except Exception as e:
+        logging.warning(f"No se pudo listar biblioteca remota (usando registro local): {e}")
     missing_log = []
 
     for title, tracks in playlists.items():
