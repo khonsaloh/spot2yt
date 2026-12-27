@@ -262,8 +262,13 @@ def main():
         print(f"Error: No existe {args.auth}. Ejecuta primero: ytmusicapi oauth")
         sys.exit(1)
 
-    from ytmusicapi import YTMusic
-    yt = YTMusic(args.auth)
+    from ytmusicapi import YTMusic, OAuthCredentials
+    auth_data = load_json(args.auth, {})
+    if "client_id" in auth_data and "client_secret" in auth_data:
+        creds = OAuthCredentials(client_id=auth_data["client_id"], client_secret=auth_data["client_secret"])
+        yt = YTMusic(args.auth, oauth_credentials=creds)
+    else:
+        yt = YTMusic(args.auth)
     cache = load_json(args.cache, {})
     cache.update(manual_cache)
     existing = {p["title"]: p["playlistId"] for p in yt.get_library_playlists(limit=500)}
