@@ -118,7 +118,7 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
     print(f"\n{msg}")
     logging.info(msg)
 
-    workers = 12
+    workers = 8
     results_map = {}
     cache_lock = threading.Lock()
 
