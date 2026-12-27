@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, csv, json, logging, os, re, sys, time, unicodedata, zipfile
+import argparse, concurrent.futures, csv, json, logging, os, re, sys, time, unicodedata, zipfile
 
 def setup_logger(log_path):
     logging.basicConfig(
@@ -35,8 +35,13 @@ def save_json(path, data):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
+def clean_query_title(title):
+    t = re.sub(r"\s*[-\(\[]\s*(remaster(ed)?|feat\.?|ft\.?|radio edit|single version|album version|deluxe|bonus track).*$", "", title, flags=re.I)
+    return t.strip() or title
+
 def best_match(yt, track, artist, cache):
-    query = (track + " " + artist).strip()
+    clean_t = clean_query_title(track)
+    query = (clean_t + " " + artist).strip()
     if query in cache:
         return cache[query]
     results = yt.search(query, filter="songs", limit=3) or yt.search(query, filter="videos", limit=3)
@@ -114,19 +119,38 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
     print(f"\n{msg}")
     logging.info(msg)
 
+    workers = 1 if yt.__class__.__name__ == "OfficialYouTubeOAuth" else 4
+    results_map = {}
+
+    def resolve_one(item):
+        idx, (tr, ar) = item
+        return idx, tr, ar, best_match(yt, tr, ar, cache)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(resolve_one, (i, pair)) for i, pair in enumerate(tracks, 1)]
+        done_count = 0
+        for fut in concurrent.futures.as_completed(futures):
+            done_count += 1
+            try:
+                idx, tr, ar, vid = fut.result()
+                results_map[idx] = (tr, ar, vid)
+                print_progress(done_count, total, f"{ar} - {tr}")
+                if done_count % 20 == 0:
+                    save_json(cache_file, cache)
+            except Exception as e:
+                logging.warning(f"Error buscando: {e}")
+                if "429" in str(e) or "Quota" in str(e):
+                    save_json(cache_file, cache)
+                    print("\n[AVISO] Cuota diaria de YouTube API agotada (HTTP 429). Ejecuta manana o usa modo Browser.")
+                    sys.exit(2)
+
+    save_json(cache_file, cache)
     batch = []
     added_count = 0
-    for idx, (track_name, artist_name) in enumerate(tracks, 1):
-        print_progress(idx, total, f"{artist_name} - {track_name}")
-        try:
-            vid = best_match(yt, track_name, artist_name, cache)
-        except Exception as e:
-            logging.warning(f"Error buscando {artist_name} - {track_name}: {e}")
-            if "429" in str(e) or "Quota" in str(e):
-                save_json(cache_file, cache)
-                print("\n[AVISO] Cuota diaria de YouTube API agotada (HTTP 429). Ejecuta manana o usa modo Browser.")
-                sys.exit(2)
+    for idx in range(1, total + 1):
+        if idx not in results_map:
             continue
+        track_name, artist_name, vid = results_map[idx]
         if not vid:
             missing_log.append(f"[{title}] {artist_name} - {track_name}")
             logging.info(f"No encontrada: [{title}] {artist_name} - {track_name}")
@@ -136,7 +160,6 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
             already_ids.add(vid)
         if len(batch) >= 50:
             yt.add_playlist_items(pl_id, batch, duplicates=False)
-            save_json(cache_file, cache)
             added_count += len(batch)
             logging.info(f"Subidas {len(batch)} canciones a {title} ({idx}/{total})")
             batch.clear()
