@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, csv, io, json, logging, os, re, sys, time, zipfile
+import argparse, concurrent.futures, threading, csv, io, json, logging, os, re, sys, time, zipfile
 from spotify_web import SpotifyWebClient
 
 def setup_logger(log_path):
@@ -116,28 +116,35 @@ def sync_playlist(sp, title, tracks, existing, cache, cache_file, missing_log, d
         msg = f"[Nueva playlist] {title} ({total} canciones)"
     print(f"\n{msg}")
     logging.info(msg)
+    results_map = {}
+    cache_lock = threading.Lock()
+    def resolve_one(item):
+        i, (tr, ar) = item
+        return i, tr, ar, best_match(sp, tr, ar, cache)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        futs = [pool.submit(resolve_one, (i, pair)) for i, pair in enumerate(tracks, 1)]
+        done = 0
+        for fut in concurrent.futures.as_completed(futs):
+            done += 1
+            try:
+                i, tr, ar, res_id = fut.result()
+                results_map[i] = (tr, ar, res_id)
+                print_progress(done, total, f"{ar} - {tr}")
+                if done % 20 == 0:
+                    with cache_lock: save_json(args.cache, dict(cache))
+            except Exception as e:
+                logging.warning(f"Error buscando: {e}")
+    with cache_lock: save_json(args.cache, dict(cache))
     batch, added = [], 0
-    for idx, (track_name, artist_name) in enumerate(tracks, 1):
-        print_progress(idx, total, f"{artist_name} - {track_name}")
-        try: uri = best_match(sp, track_name, artist_name, cache)
-        except Exception as e:
-            logging.warning(f"Error buscando {track_name}: {e}")
-            continue
-        if not uri:
-            missing_log.append(f"[{title}] {artist_name} - {track_name}")
-            continue
-        if uri not in already_uris:
-            batch.append(uri)
-            already_uris.add(uri)
+    for idx in range(1, total + 1):
+        if idx not in results_map: continue
+        track_name, artist_name, uri = results_map[idx]
+        if not uri: missing_log.append(f"[{title}] {artist_name} - {track_name}"); continue
+        if uri not in already_uris: batch.append(uri); already_uris.add(uri)
         if len(batch) >= 50:
-            sp.add_tracks(pl_id, batch)
-            save_json(cache_file, cache)
-            added += len(batch)
-            batch.clear()
+            sp.add_tracks(pl_id, batch); added += len(batch); batch.clear()
     if batch:
-        sp.add_tracks(pl_id, batch)
-        save_json(cache_file, cache)
-        added += len(batch)
+        sp.add_tracks(pl_id, batch); added += len(batch)
     print(f"  OK: {added} canciones nuevas añadidas a '{title}'.")
 
 def main():

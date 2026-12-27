@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, csv, io, json, logging, os, re, sys, time, zipfile
+import argparse, concurrent.futures, threading, csv, io, json, logging, os, re, sys, time, zipfile
 from deezer_web import DeezerWebClient
 
 def setup_logger(p):
@@ -141,18 +141,36 @@ def main():
             pl_id = dz.create_playlist(title); existing[title] = pl_id; already = set()
             msg = f"[Nueva playlist] {title} ({total} canciones)"
         print(f"\n{msg}"); logging.info(msg)
-        batch, added = [], 0
-        for idx, (tr, ar) in enumerate(tracks, 1):
-            print_progress(idx, total, f"{ar} - {tr}")
-            try: sid = best_match(dz, tr, ar, cache)
-            except Exception as e: logging.warning(f"Error buscando {tr}: {e}"); continue
-            if not sid: missing.append(f"[{title}] {ar} - {tr}"); continue
-            if sid not in already: batch.append(sid); already.add(sid)
-            if len(batch) >= 50:
-                dz.add_songs(pl_id, batch); save_json(args.cache, cache); added += len(batch); batch.clear()
-        if batch:
-            dz.add_songs(pl_id, batch); save_json(args.cache, cache); added += len(batch)
-        print(f"  OK: {added} canciones nuevas añadidas a '{title}'.")
+        results_map = {}
+    cache_lock = threading.Lock()
+    def resolve_one(item):
+        i, (tr, ar) = item
+        return i, tr, ar, best_match(dz, tr, ar, cache)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        futs = [pool.submit(resolve_one, (i, pair)) for i, pair in enumerate(tracks, 1)]
+        done = 0
+        for fut in concurrent.futures.as_completed(futs):
+            done += 1
+            try:
+                i, tr, ar, res_id = fut.result()
+                results_map[i] = (tr, ar, res_id)
+                print_progress(done, total, f"{ar} - {tr}")
+                if done % 20 == 0:
+                    with cache_lock: save_json(args.cache, dict(cache))
+            except Exception as e:
+                logging.warning(f"Error buscando: {e}")
+    with cache_lock: save_json(args.cache, dict(cache))
+    batch, added = [], 0
+    for idx in range(1, total + 1):
+        if idx not in results_map: continue
+        track_name, artist_name, uri = results_map[idx]
+        if not uri: missing.append(f"[{title}] {artist_name} - {track_name}"); continue
+        if uri not in already: batch.append(uri); already.add(uri)
+        if len(batch) >= 50:
+            dz.add_songs(pl_id, batch); added += len(batch); batch.clear()
+    if batch:
+        dz.add_songs(pl_id, batch); added += len(batch)
+    print(f"  OK: {added} canciones nuevas añadidas a '{title}'.")
     if missing: open(args.missing, "w", encoding="utf-8").write("\n".join(missing) + "\n")
     print(f"\nMigracion a Deezer completada! Revisa {args.log}")
 
