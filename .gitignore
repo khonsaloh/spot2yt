@@ -17,3 +17,8 @@ client_secret*.json
 sp_dc.txt
 cache_spotify.json
 yt2spot.log
+
+arl.txt
+cache_deezer.json
+no_encontradas_deezer.txt
+to_deezer.log
