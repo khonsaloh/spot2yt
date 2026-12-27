@@ -10,7 +10,7 @@ shift
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 
 case "$1" in
-  --dry-run|--export-csv|--export-dir)
+  --dry-run|--list|--export-csv|--export-dir)
     python3 "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" "$@"
     exit $?
     ;;

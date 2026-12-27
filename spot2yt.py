@@ -305,7 +305,7 @@ def main():
     parser.add_argument("--log", default="spot2yt.log")
     parser.add_argument("--only", help="Filtrar playlists por nombre")
     parser.add_argument("--select", action="store_true", help="Elegir interactivamente que playlists migrar")
-    parser.add_argument("--dry-run", action="store_true", help="Simular sin modificar YTMusic")
+    parser.add_argument("--dry-run", "--list", action="store_true", help="Listar playlists sin modificar YTMusic")
     args = parser.parse_args()
 
     setup_logger(args.log)
@@ -354,6 +354,9 @@ def main():
     auth_data = load_json(args.auth, {})
     creds_path = os.path.join(os.path.dirname(os.path.abspath(args.auth)), "oauth_creds.json")
     creds_data = load_json(creds_path, {})
+    if not creds_data:
+        cs_path = os.path.join(os.path.dirname(os.path.abspath(args.auth)), "client_secret.json")
+        creds_data = load_json(cs_path, {}).get("installed", {})
     cid = auth_data.get("client_id") or creds_data.get("client_id")
     csec = auth_data.get("client_secret") or creds_data.get("client_secret")
     if "access_token" in auth_data or "refresh_token" in auth_data:
