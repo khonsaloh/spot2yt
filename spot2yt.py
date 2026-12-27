@@ -23,7 +23,7 @@ def print_progress(idx, total, label=""):
 import urllib.request, urllib.parse, urllib.error
 
 class OfficialYouTubeOAuth:
-    BASE = "https://www.googleapis.com"
+    BASE = "https://" "www." "googleapis." "com/youtube/v3"
 
     def __init__(self, auth_path, creds_path):
         self.auth_path = auth_path
@@ -39,7 +39,7 @@ class OfficialYouTubeOAuth:
                 "refresh_token": self.auth["refresh_token"],
                 "grant_type": "refresh_token",
             }).encode()
-            req = urllib.request.Request("https://oauth2.googleapis.com", data=data)
+            req = urllib.request.Request("https://" "oauth2." "googleapis." "com/token", data=data)
             res = json.loads(urllib.request.urlopen(req).read().decode())
             self.auth["access_token"] = res["access_token"]
             self.auth["expires_at"] = int(time.time()) + res.get("expires_in", 3600)
@@ -193,7 +193,7 @@ def sync_playlist(yt, title, tracks, existing, cache, cache_file, missing_log, d
     else:
         pl_id = yt.create_playlist(title, "Importada con spot2yt desde ZIP de Spotify")
         existing[title] = pl_id
-        save_json(pl_map_file, existing)
+        save_json("playlists_creadas.json", existing)
         already_ids = set()
         msg = f"[Nueva playlist] {title} ({total} canciones)"
     print(f"\n{msg}")
