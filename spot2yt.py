@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import argparse, concurrent.futures, csv, json, logging, os, re, sys, time, unicodedata, zipfile
+import argparse, concurrent.futures, threading, csv, json, logging, os, re, sys, time, unicodedata, zipfile
 
 def setup_logger(log_path):
     logging.basicConfig(
@@ -121,6 +121,7 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
 
     workers = 1 if yt.__class__.__name__ == "OfficialYouTubeOAuth" else 4
     results_map = {}
+    cache_lock = threading.Lock()
 
     def resolve_one(item):
         idx, (tr, ar) = item
@@ -136,7 +137,8 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
                 results_map[idx] = (tr, ar, vid)
                 print_progress(done_count, total, f"{ar} - {tr}")
                 if done_count % 20 == 0:
-                    save_json(cache_file, cache)
+                    with cache_lock:
+                        save_json(cache_file, dict(cache))
             except Exception as e:
                 logging.warning(f"Error buscando: {e}")
                 if "429" in str(e) or "Quota" in str(e):
