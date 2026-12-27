@@ -39,11 +39,11 @@ case "${1:-}" in
     ;;
   yt2spot)
     shift
-    exec python3 "$SCRIPT_DIR/yt2spot.py" "$@"
+    exec python3 "$SCRIPT_DIR/src/yt2spot.py" "$@"
     ;;
   deezer|to_deezer)
     shift
-    exec python3 "$SCRIPT_DIR/to_deezer.py" "$@"
+    exec python3 "$SCRIPT_DIR/src/to_deezer.py" "$@"
     ;;
   spot2yt)
     shift
@@ -51,7 +51,7 @@ case "${1:-}" in
 esac
 
 if [ -z "$1" ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
-  exec python3 "$SCRIPT_DIR/spot2yt.py" -h
+  exec python3 "$SCRIPT_DIR/src/spot2yt.py" -h
 fi
 
 ZIP_PATH=""
@@ -63,9 +63,9 @@ fi
 case "${1:-}" in
   -h|--help|-l|--dry-run|--list|-e|--export-csv|-d|--export-dir)
     if [ -n "$ZIP_PATH" ]; then
-      exec python3 "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" "$@"
+      exec python3 "$SCRIPT_DIR/src/spot2yt.py" "$ZIP_PATH" "$@"
     else
-      exec python3 "$SCRIPT_DIR/spot2yt.py" "$@"
+      exec python3 "$SCRIPT_DIR/src/spot2yt.py" "$@"
     fi
     ;;
 esac
@@ -104,9 +104,9 @@ fi
 [ -f "$SCRIPT_DIR/playlists_creadas.json" ] && cp "$SCRIPT_DIR/playlists_creadas.json" "$TMP_VENV/work/playlists_creadas.json"
 
 if [ -n "$ZIP_PATH" ]; then
-  "$TMP_VENV/bin/python3" "$SCRIPT_DIR/spot2yt.py" "$ZIP_PATH" $AUTH_ARG "$@"
+  "$TMP_VENV/bin/python3" "$SCRIPT_DIR/src/spot2yt.py" "$ZIP_PATH" $AUTH_ARG "$@"
 else
-  "$TMP_VENV/bin/python3" "$SCRIPT_DIR/spot2yt.py" $AUTH_ARG "$@"
+  "$TMP_VENV/bin/python3" "$SCRIPT_DIR/src/spot2yt.py" $AUTH_ARG "$@"
 fi
 
 [ -f "$TMP_VENV/work/cache_busquedas.json" ] && cp "$TMP_VENV/work/cache_busquedas.json" "$SCRIPT_DIR/cache_busquedas.json"

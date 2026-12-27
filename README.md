@@ -3,9 +3,11 @@
 Suite modular, ligera, multihilo y reanudable para migrar playlists entre **Spotify**, **YouTube Music** y **Deezer** sin depender de APIs oficiales con cuotas restrictivas ni servicios de pago.
 
 ## Arquitectura modular
-- **`spot2yt.py` + `run_clean.sh`**: Spotify ZIP / CSV -> YouTube Music (modo Browser sin limite diario, busquedas paralelas en **8 hilos**, lotes de **200 canciones** y entorno temporal efimero en `/tmp`).
-- **`yt2spot.py` + `spotify_web.py`**: Google Takeout ZIP -> Spotify (cero dependencias externas, usa cookie `sp_dc`).
-- **`to_deezer.py` + `deezer_web.py`**: Spotify ZIP, Google Takeout ZIP o CSV -> Deezer (cero dependencias externas, usa cookie `arl`).
+- **`run_clean.sh`**: unico lanzador POSIX `sh` con menu de ayuda instantaneo y entorno virtual efimero en `/tmp`.
+- **`src/`**: modulos internos en Python:
+  - **`src/spot2yt.py`**: Spotify ZIP / CSV -> YouTube Music (modo Browser sin limite diario, busquedas paralelas en **8 hilos**, lotes de **200 canciones** y entorno temporal efimero en `/tmp`).
+  - **`src/yt2spot.py` + `src/spotify_web.py`**: Google Takeout ZIP -> Spotify (cero dependencias externas, usa cookie `sp_dc`).
+  - **`src/to_deezer.py` + `src/deezer_web.py`**: Spotify ZIP, Google Takeout ZIP o CSV -> Deezer (cero dependencias externas, usa cookie `arl`).
 
 ## Caracteristicas principales
 - **Sin cuotas de Google Cloud / YouTube API**: Opera directamente mediante sesion web (`browser.json`) a maxima velocidad (3.000 canciones en ~2 minutos).
@@ -22,16 +24,16 @@ Suite modular, ligera, multihilo y reanudable para migrar playlists entre **Spot
 ## Uso rapido
 ```bash
 # 1. Spotify -> YouTube Music (8 hilos, sin limite diario)
-chmod +x run_clean.sh spot2yt.py
+chmod +x run_clean.sh
 ./run_clean.sh mi_spotify_data.zip -l          # Listar playlists sin subir nada
 ./run_clean.sh mi_spotify_data.zip -s          # Elegir listas por numero
 ./run_clean.sh mi_spotify_data.zip             # Migrar todas las listas
 
 # 2. YouTube Music (Google Takeout ZIP) -> Spotify
-python3 yt2spot.py takeout.zip -s
+./run_clean.sh yt2spot takeout.zip -s
 
 # 3. Spotify ZIP / Takeout ZIP / CSV -> Deezer
-python3 to_deezer.py mi_spotify_data.zip -s
+./run_clean.sh deezer mi_spotify_data.zip -s
 ```
 
 ## Parametros de linea de comandos
