@@ -3,7 +3,7 @@
 Suite modular, ligera, multihilo y reanudable para migrar playlists entre **Spotify**, **YouTube Music** y **Deezer** sin depender de APIs oficiales con cuotas restrictivas ni servicios de pago.
 
 ## Arquitectura modular
-- **`spot2yt.py` + `run_clean.sh`**: Spotify ZIP / CSV -> YouTube Music (modo Browser sin limite diario, busquedas paralelas en **12 hilos**, lotes de **200 canciones** y entorno temporal efimero en `/tmp`).
+- **`spot2yt.py` + `run_clean.sh`**: Spotify ZIP / CSV -> YouTube Music (modo Browser sin limite diario, busquedas paralelas en **8 hilos**, lotes de **200 canciones** y entorno temporal efimero en `/tmp`).
 - **`yt2spot.py` + `spotify_web.py`**: Google Takeout ZIP -> Spotify (cero dependencias externas, usa cookie `sp_dc`).
 - **`to_deezer.py` + `deezer_web.py`**: Spotify ZIP, Google Takeout ZIP o CSV -> Deezer (cero dependencias externas, usa cookie `arl`).
 
@@ -11,7 +11,7 @@ Suite modular, ligera, multihilo y reanudable para migrar playlists entre **Spot
 - **Sin cuotas de Google Cloud / YouTube API**: Opera directamente mediante sesion web (`browser.json`) a maxima velocidad (3.000 canciones en ~2 minutos).
 - **Lectura directa de archivos ZIP** sin descomprimir (`Playlist*.json` / `YourLibrary.json` de Spotify y CSVs de Google Takeout).
 - **Precision en coincidencias**: limpieza de ruido (*Remastered*, *feat.*, *Radio Edit*), normalizacion Unicode (`NFKD`) y penalizacion de *covers*, *karaokes*, *remixes* y *live*.
-- **Rapido y reanudable**: busquedas concurrentes en 12 hilos con `threading.Lock`, cache local persistente cada 20 pistas y subida en bloques de 200 canciones sin duplicados.
+- **Rapido y reanudable**: busquedas concurrentes en 8 hilos con `threading.Lock`, cache local persistente cada 20 pistas y subida en bloques de 200 canciones sin duplicados.
 - **Soporte CSV puente**: exporta todo a un CSV (`-e`), a una carpeta con un CSV por playlist (`-d`) o importa desde un CSV editado (`-i`).
 
 ## Autenticacion por servicio
@@ -21,7 +21,7 @@ Suite modular, ligera, multihilo y reanudable para migrar playlists entre **Spot
 
 ## Uso rapido
 ```bash
-# 1. Spotify -> YouTube Music (12 hilos, sin limite diario)
+# 1. Spotify -> YouTube Music (8 hilos, sin limite diario)
 chmod +x run_clean.sh spot2yt.py
 ./run_clean.sh mi_spotify_data.zip -l          # Listar playlists sin subir nada
 ./run_clean.sh mi_spotify_data.zip -s          # Elegir listas por numero
