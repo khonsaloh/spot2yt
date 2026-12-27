@@ -13,3 +13,7 @@ browser.json
 oauth_creds.json
 playlists_creadas.json
 client_secret*.json
+
+sp_dc.txt
+cache_spotify.json
+yt2spot.log
