@@ -56,7 +56,7 @@ def best_match(yt, track, artist, cache, cache_lock=None):
             return cache[raw_query]
         if query in cache:
             return cache[query]
-    results = yt.search(query, filter="songs", limit=3) or yt.search(query, filter="videos", limit=3)
+    results = yt.search(query, limit=4)
     if not results:
         cache[query] = ""
         return ""
@@ -72,7 +72,7 @@ def best_match(yt, track, artist, cache, cache_lock=None):
             continue
         r_title = normalize(r.get("title", ""))
         r_artists = " ".join(normalize(a.get("name", "")) for a in r.get("artists", []))
-        score = 0
+        score = 3 if r.get("resultType") == "song" else 0
         if t_norm and t_norm in r_title:
             score += 5
         if a_norm and a_norm in r_artists:
@@ -138,7 +138,7 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
     print(f"\n{msg}")
     logging.info(msg)
 
-    workers = 8
+    workers = 5
     results_map = {}
     cache_lock = threading.Lock()
 
@@ -155,7 +155,7 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
                 idx, tr, ar, vid = fut.result()
                 results_map[idx] = (tr, ar, vid)
                 print_progress(done_count, total, f"{ar} - {tr}")
-                if done_count % 20 == 0:
+                if done_count % 50 == 0:
                     with cache_lock:
                         save_json(cache_file, dict(cache))
             except Exception as e:
