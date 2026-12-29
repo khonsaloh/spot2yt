@@ -32,18 +32,30 @@ def load_json(path, default):
     return default
 
 def save_json(path, data):
-    with open(path, "w", encoding="utf-8") as f:
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
 
 def clean_query_title(title):
     t = re.sub(r"\s*[-\(\[]\s*(remaster(ed)?|feat\.?|ft\.?|radio edit|single version|album version|deluxe|bonus track).*$", "", title, flags=re.I)
     return t.strip() or title
 
-def best_match(yt, track, artist, cache):
+def best_match(yt, track, artist, cache, cache_lock=None):
+    raw_query = (track + " " + artist).strip()
     clean_t = clean_query_title(track)
     query = (clean_t + " " + artist).strip()
-    if query in cache:
-        return cache[query]
+    if cache_lock:
+        with cache_lock:
+            if raw_query in cache:
+                return cache[raw_query]
+            if query in cache:
+                return cache[query]
+    else:
+        if raw_query in cache:
+            return cache[raw_query]
+        if query in cache:
+            return cache[query]
     results = yt.search(query, filter="songs", limit=3) or yt.search(query, filter="videos", limit=3)
     if not results:
         cache[query] = ""
@@ -70,7 +82,11 @@ def best_match(yt, track, artist, cache):
         if score > best_score:
             best_score = score
             best_vid = vid
-    cache[query] = best_vid
+    if cache_lock:
+        with cache_lock:
+            cache[query] = best_vid
+    else:
+        cache[query] = best_vid
     return best_vid
 
 def parse_spotify_zip(zip_path):
@@ -84,10 +100,14 @@ def parse_spotify_zip(zip_path):
                 title = pl.get("name", "Spotify Playlist").strip()
                 items = []
                 for it in pl.get("items", []):
-                    tr = it.get("track")
+                    tr = it.get("track") or it.get("localTrack")
                     if tr and tr.get("trackName"):
                         items.append((tr["trackName"], tr.get("artistName", "")))
                 if items:
+                    base_title, n = title, 2
+                    while title in playlists:
+                        title = f"{base_title} ({n})"
+                        n += 1
                     playlists[title] = items
         for name in [n for n in names if n.endswith("YourLibrary.json")]:
             lib = json.loads(zf.read(name).decode("utf-8"))
@@ -124,7 +144,7 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
 
     def resolve_one(item):
         idx, (tr, ar) = item
-        return idx, tr, ar, best_match(yt, tr, ar, cache)
+        return idx, tr, ar, best_match(yt, tr, ar, cache, cache_lock)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [pool.submit(resolve_one, (i, pair)) for i, pair in enumerate(tracks, 1)]
@@ -146,6 +166,23 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
                     sys.exit(2)
 
     save_json(cache_file, cache)
+    def upload_chunk(chunk):
+        for attempt in range(3):
+            try:
+                yt.add_playlist_items(pl_id, chunk, duplicates=False)
+                return len(chunk)
+            except Exception as e:
+                logging.warning(f"Reintento {attempt+1} subiendo lote a {title}: {e}")
+                time.sleep(1.5)
+        ok_indiv = 0
+        for single_vid in chunk:
+            try:
+                yt.add_playlist_items(pl_id, [single_vid], duplicates=False)
+                ok_indiv += 1
+            except Exception as e:
+                logging.warning(f"Omitido video {single_vid} en {title}: {e}")
+        return ok_indiv
+
     batch = []
     added_count = 0
     for idx in range(1, total + 1):
@@ -159,16 +196,14 @@ def sync_playlist(yt, title, tracks, existing, pl_map_file, cache, cache_file, m
         if vid not in already_ids:
             batch.append(vid)
             already_ids.add(vid)
-        if len(batch) >= 200:
-            yt.add_playlist_items(pl_id, batch, duplicates=False)
-            added_count += len(batch)
+        if len(batch) >= 50:
+            added_count += upload_chunk(batch)
             logging.info(f"Subidas {len(batch)} canciones a {title} ({idx}/{total})")
             batch.clear()
 
     if batch:
-        yt.add_playlist_items(pl_id, batch, duplicates=False)
+        added_count += upload_chunk(batch)
         save_json(cache_file, cache)
-        added_count += len(batch)
         logging.info(f"Subidas ultimas {len(batch)} canciones a {title}")
 
     print(f"  OK: {added_count} canciones nuevas añadidas a '{title}'.")
